@@ -9,6 +9,8 @@ import android.net.Uri
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.util.UUID
 import kotlin.math.max
@@ -24,9 +26,12 @@ private val STD = floatArrayOf(0.229f, 0.224f, 0.225f)
 class CutoutModule : Module() {
   private val env by lazy { OrtEnvironment.getEnvironment() }
   private val session: OrtSession by lazy {
-    // ALL_OPT switches to blocked convolutions, whose x86 code crashes on Android (onnxruntime 1.23.2)
-    val options = OrtSession.SessionOptions().apply { setOptimizationLevel(OrtSession.SessionOptions.OptLevel.EXTENDED_OPT) }
-    env.createSession(appContext.reactContext!!.assets.open("u2netp.onnx").use { it.readBytes() }, options)
+    env.createSession(appContext.reactContext!!.assets.open("u2netp.onnx").use { it.readBytes() })
+  }
+  // Direct and owned here: onnxruntime reads it in place. Given any other buffer it reads a copy that
+  // nothing holds once R8 has shrunk the app, and a garbage collection during run() crashes.
+  private val input: FloatBuffer by lazy {
+    ByteBuffer.allocateDirect(3 * N * N * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
   }
 
   override fun definition() = ModuleDefinition {
@@ -34,6 +39,8 @@ class CutoutModule : Module() {
     AsyncFunction("cut") { uri: String -> cut(uri) }
   }
 
+  // one photo at a time: they share the input buffer
+  @Synchronized
   private fun cut(uri: String): Map<String, Any> {
     val source = BitmapFactory.decodeFile(Uri.parse(uri).path) ?: error("Unreadable photo")
     val k = min(1f, MAX.toFloat() / max(source.width, source.height))
@@ -45,7 +52,7 @@ class CutoutModule : Module() {
     Bitmap.createScaledBitmap(photo, N, N, true).getPixels(small, 0, N, 0, 0, N, N)
     fun channel(p: Int, c: Int) = (p shr (16 - 8 * c)) and 255
     val top = max(1, small.maxOf { p -> maxOf(channel(p, 0), channel(p, 1), channel(p, 2)) }).toFloat()
-    val input = FloatBuffer.allocate(3 * N * N)
+    input.clear()
     for (c in 0..2) for (p in small) input.put((channel(p, c) / top - MEAN[c]) / STD[c])
     input.rewind()
 
