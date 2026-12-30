@@ -11,6 +11,7 @@ android {
   defaultConfig {
     versionCode 1
     versionName "1.0.0"
+    consumerProguardFiles "proguard-rules.pro"
   }
   // the web app serves the same file from public/model
   sourceSets { main { assets.srcDirs += ["$projectDir/../../../public/model"] } }

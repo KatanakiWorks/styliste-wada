@@ -28,8 +28,7 @@ class CutoutModule : Module() {
   private val session: OrtSession by lazy {
     env.createSession(appContext.reactContext!!.assets.open("u2netp.onnx").use { it.readBytes() })
   }
-  // Direct and owned here: onnxruntime reads it in place. Given any other buffer it reads a copy that
-  // nothing holds once R8 has shrunk the app, and a garbage collection during run() crashes.
+  // Direct and owned here: onnxruntime reads it in place, so it must outlive run().
   private val input: FloatBuffer by lazy {
     ByteBuffer.allocateDirect(3 * N * N * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
   }
