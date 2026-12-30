@@ -12,6 +12,8 @@ wait_ui() { for _ in $(seq 1 "${2:-20}"); do [ -n "$(find_ui "$1")" ] && return 
 fail() { echo "ÉCHEC : $1"; shot fail; dump > shots/fail.xml; adb logcat -d -t 400 > shots/logcat.txt; grep -E "FATAL|AndroidRuntime|ReactNativeJS" shots/logcat.txt | tail -30; exit 1; }
 tap() { wait_ui "$1" "${2:-20}" || fail "« $1 » introuvable"; adb shell input tap $(find_ui "$1"); sleep 2; }
 
+# a slow emulator pops "Pixel Launcher is not responding" over the app; our own crashes and freezes are read from the log
+adb shell settings put global hide_error_dialogs 1
 adb install -r "$1" || exit 1
 # right after boot the gallery may not be ready: push until the photo is listed
 for _ in $(seq 1 20); do
@@ -46,5 +48,6 @@ shot 5-placard
 # the closet must survive a restart
 adb shell am force-stop $APP; adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null; sleep 6
 tap "Placard"; wait_ui "Voir chemise" 15 || fail "le placard est vide après redémarrage"
-adb logcat -d | grep -q "FATAL EXCEPTION" && fail "plantage dans le journal"
+adb logcat -d | grep -A2 "FATAL EXCEPTION" | grep -q "$APP" && fail "plantage dans le journal"
+adb logcat -d | grep -q "ANR in $APP" && fail "l'app s'est figée"
 echo "OK : l'APK s'ouvre, efface le fond et garde le placard"
