@@ -13,15 +13,21 @@ fail() { echo "ÉCHEC : $1"; shot fail; dump > shots/fail.xml; adb logcat -d -t 
 tap() { wait_ui "$1" "${2:-20}" || fail "« $1 » introuvable"; adb shell input tap $(find_ui "$1"); sleep 2; }
 
 adb install -r "$1" || exit 1
-adb push test/shirt.jpg /sdcard/Pictures/shirt.jpg
-adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/shirt.jpg > /dev/null
+# right after boot the gallery may not be ready: push until the photo is listed
+for _ in $(seq 1 20); do
+  adb push test/shirt.jpg /sdcard/Pictures/shirt.jpg > /dev/null
+  adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null
+  adb shell content query --uri content://media/external/images/media --projection _display_name | grep -q shirt && break
+  sleep 3
+done
+adb shell content query --uri content://media/external/images/media --projection _display_name
 adb shell pm grant $APP android.permission.CAMERA
 adb shell pm grant $APP android.permission.ACCESS_COARSE_LOCATION
 adb logcat -c
 adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null
 wait_ui "Commencer" 60 || fail "l'accueil ne s'ouvre pas"
 shot 1-accueil
-tap "Commencer"; sleep 3; shot 2-camera
+tap "Commencer"; sleep 10; shot 2-camera
 tap "Choisir des photos"; sleep 4; shot 3-choix
 # system photo picker: photos carry a "Photo taken on …" label
 if wait_ui "Photo taken" 15; then adb shell input tap $(find_ui "Photo taken"); else adb shell input tap 180 1100; fi
