@@ -9,7 +9,7 @@ dump() { adb exec-out uiautomator dump /dev/tty 2>/dev/null | tr '>' '>\n'; }
 # centre of the first element whose text or label contains $1
 find_ui() { dump | tr '<' '\n' | grep -F "$1" | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | head -1 | tr -c '0-9\n' ' ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'; }
 wait_ui() { for _ in $(seq 1 "${2:-20}"); do [ -n "$(find_ui "$1")" ] && return 0; sleep 1; done; return 1; }
-fail() { echo "ÉCHEC : $1"; shot fail; dump > shots/fail.xml; adb logcat -d -t 400 > shots/logcat.txt; grep -E "FATAL|AndroidRuntime|ReactNativeJS" shots/logcat.txt | tail -30; exit 1; }
+fail() { echo "ÉCHEC : $1"; shot fail; dump > shots/fail.xml; adb logcat -d > shots/logcat.txt; adb logcat -d -b crash | tail -60; grep -E "FATAL|AndroidRuntime|ReactNativeJS" shots/logcat.txt | tail -30; exit 1; }
 tap() { wait_ui "$1" "${2:-20}" || fail "« $1 » introuvable"; adb shell input tap $(find_ui "$1"); sleep 2; }
 
 # a slow emulator pops "Pixel Launcher is not responding" over the app; our own crashes and freezes are read from the log
@@ -32,9 +32,10 @@ shot 1-accueil
 tap "Commencer"; sleep 10; shot 2-camera
 tap "Choisir des photos"; sleep 4; shot 3-choix
 # system photo picker: photos carry a "Photo taken on …" label
-if wait_ui "Photo taken" 15; then adb shell input tap $(find_ui "Photo taken"); else adb shell input tap 180 1100; fi
-sleep 2; for b in "Add (" "Add" "Done"; do [ -n "$(find_ui "$b")" ] && { adb shell input tap $(find_ui "$b"); break; }; done
-wait_ui "Nouvelle pi" 20 || { adb shell input tap 900 2200; wait_ui "Nouvelle pi" 10; } || fail "la photo n'arrive pas"
+if wait_ui "Photo taken" 15; then adb shell input tap $(find_ui "Photo taken"); else adb shell input tap 177 817; fi
+sleep 2; shot 3b-choisie; for b in "Add (" "Add" "Done"; do [ -n "$(find_ui "$b")" ] && { adb shell input tap $(find_ui "$b"); break; }; done
+sleep 2; shot 3c-envoi
+wait_ui "Nouvelle pi" 30 || fail "la photo n'arrive pas"
 for _ in $(seq 1 40); do [ -z "$(find_ui 'efface le fond')" ] && break; sleep 1; done
 sleep 1; shot 4-piece
 # the colour comes from the cutout alone: no cutout, no suggestion
