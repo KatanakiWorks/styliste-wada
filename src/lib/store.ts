@@ -1,34 +1,42 @@
-import { Directory, File, Paths } from 'expo-file-system';
-import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 
 import { learnTaste, type Item, type Outfit, type Slot, type Taste } from '@/lib/color';
+import type { Cutout } from '@/lib/cutout';
+import { deletePhoto, read, savePhoto, write } from '@/lib/kv';
 import type { Photo } from '@/lib/pick';
 
-// Everything lives on the phone: SQLite kv-store for data, the document directory for photos.
+// Everything stays on the device: see kv.ts (phone) and kv.web.ts (browser).
 
-/** A value persisted under `key`, readable from React with `use()`. */
+/** A value persisted under `key`, readable from React with `use()`. Read on first use, once storage is ready. */
 function persisted<T>(key: string, fallback: T) {
   let value: T = fallback;
-  try {
-    const raw = Storage.getItemSync(key);
-    if (raw) value = JSON.parse(raw) as T;
-  } catch {
-    // unreadable data: start from the fallback rather than crash
-  }
+  let loaded = false;
+  const get = () => {
+    if (!loaded) {
+      loaded = true;
+      try {
+        const raw = read(key);
+        if (raw) value = JSON.parse(raw) as T;
+      } catch {
+        // unreadable data: start from the fallback rather than crash
+      }
+    }
+    return value;
+  };
   const listeners = new Set<() => void>();
   const subscribe = (cb: () => void) => {
     listeners.add(cb);
     return () => listeners.delete(cb);
   };
   return {
-    get: () => value,
+    get,
     set(next: T) {
+      loaded = true;
       value = next;
-      Storage.setItemSync(key, JSON.stringify(next));
+      write(key, JSON.stringify(next));
       listeners.forEach((l) => l());
     },
-    use: () => useSyncExternalStore(subscribe, () => value),
+    use: () => useSyncExternalStore(subscribe, get),
   };
 }
 
@@ -37,17 +45,23 @@ const closet = persisted<Item[]>('closet', []);
 export const useCloset = closet.use;
 export const getItem = (id: string) => closet.get().find((i) => i.id === id);
 
-export type ItemDraft = { slot: Slot; type: string; material: string; color: string; measuredHex?: string };
+export type ItemDraft = { slot: Slot; type: string; material: string; color: string; measuredHex?: string; cut?: boolean };
 
-export function addItem(draft: ItemDraft, cacheUri: string) {
+export async function addItem(draft: ItemDraft, photoUri: string) {
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const dir = new Directory(Paths.document, 'closet');
-  if (!dir.exists) dir.create();
-  const dest = new File(dir, `${id}.jpg`);
-  new File(cacheUri).copy(dest); // the camera writes to cache, which the OS may clear
-  const item: Item = { ...draft, id, photo: dest.uri, createdAt: Date.now() };
+  const item: Item = { ...draft, id, photo: await savePhoto(photoUri, id), createdAt: Date.now() };
   closet.set([item, ...closet.get()]);
   return item;
+}
+
+/** Swaps an item's photo for its cutout. */
+export async function setItemPhoto(id: string, cut: Cutout) {
+  const old = getItem(id);
+  if (!old) return;
+  // a new file name: image caches key on the address
+  const photo = await savePhoto(cut.uri, `${id}-${Date.now().toString(36)}`);
+  closet.set(closet.get().map((i) => (i.id === id ? { ...i, photo, cut: true } : i)));
+  deletePhoto(old.photo);
 }
 
 export function updateItem(id: string, patch: Partial<ItemDraft>) {
@@ -58,11 +72,7 @@ export function removeItem(id: string) {
   const item = getItem(id);
   closet.set(closet.get().filter((i) => i.id !== id));
   looks.set(looks.get().filter((l) => !l.ids.includes(id))); // a look missing a piece can't be shown any more
-  try {
-    if (item) new File(item.photo).delete();
-  } catch {
-    // photo already gone: nothing to clean up
-  }
+  if (item) deletePhoto(item.photo);
 }
 
 // ---- kept looks ----
@@ -75,14 +85,13 @@ export const removeLook = (at: number) => looks.set(looks.get().filter((l) => l.
 
 // ---- profile & settings ----
 export type Body = 'homme' | 'femme';
-export type Profile = { body: Body; theme: 'system' | 'light' | 'dark'; weather: boolean; figure3d: boolean; onboarded: boolean };
-const DEFAULT_PROFILE: Profile = { body: 'homme', theme: 'system', weather: true, figure3d: true, onboarded: false };
+export type Profile = { body: Body; weather: boolean; onboarded: boolean };
+const DEFAULT_PROFILE: Profile = { body: 'homme', weather: true, onboarded: false };
 const profile = persisted<Profile>('profile', DEFAULT_PROFILE);
 // profiles saved by older versions lack the newer fields
 export const useProfile = (): Profile => ({ ...DEFAULT_PROFILE, ...profile.use() });
 export const getProfile = (): Profile => ({ ...DEFAULT_PROFILE, ...profile.get() });
 export const updateProfile = (patch: Partial<Profile>) => profile.set({ ...getProfile(), ...patch });
-export const setBody = (body: Body) => updateProfile({ body });
 
 // ---- taste learned from swipes ----
 const taste = persisted<Taste>('taste', {});

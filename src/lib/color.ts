@@ -12,6 +12,7 @@ export type Item = {
   photo: string; // file uri
   measuredHex?: string;
   createdAt: number;
+  cut?: boolean; // photo is a cutout with a transparent background
 };
 export type Outfit = { combo: number; colors: string[]; pick: Partial<Record<Slot, Item>> };
 
@@ -133,7 +134,12 @@ export function outfitsFor(anchor: Item, items: Item[], combos: Map<number, stri
   };
   const inPalette = (color: string, palette: string[]) => palette.includes(color) || palette.some((p) => close(color, p));
 
-  const anchorNeutral = neutrals.has(anchor.color);
+  // greys of any name go with everything too, like the listed neutrals
+  const isNeutral = (color: string) => {
+    const l = neutrals.has(color) ? null : labOf(color);
+    return !l ? neutrals.has(color) : Math.hypot(l[1], l[2]) < 9;
+  };
+  const anchorNeutral = isNeutral(anchor.color);
   const out: { o: Outfit; hits: number; filled: number }[] = [];
   const seen = new Set<string>();
   for (const [combo, colors] of combos) {
@@ -142,9 +148,9 @@ export function outfitsFor(anchor: Item, items: Item[], combos: Map<number, stri
     const used = new Set([anchor.color]);
     for (const slot of SLOTS) {
       if (pick[slot]) continue;
-      const cands = items.filter((i) => i.slot === slot && !neutrals.has(i.color) && inPalette(i.color, colors));
+      const cands = items.filter((i) => i.slot === slot && !isNeutral(i.color) && inPalette(i.color, colors));
       // prefer a palette colour not used yet, then any palette colour, then a neutral
-      const best = cands.find((i) => !used.has(i.color)) ?? cands[0] ?? items.find((i) => i.slot === slot && neutrals.has(i.color));
+      const best = cands.find((i) => !used.has(i.color)) ?? cands[0] ?? items.find((i) => i.slot === slot && isNeutral(i.color));
       if (best) {
         pick[slot] = best;
         used.add(best.color);
@@ -152,7 +158,7 @@ export function outfitsFor(anchor: Item, items: Item[], combos: Map<number, stri
     }
     if (!pick.top || !pick.bottom) continue;
     const pieces = Object.values(pick);
-    const hits = pieces.filter((i) => !neutrals.has(i!.color) && inPalette(i!.color, colors)).length;
+    const hits = pieces.filter((i) => !isNeutral(i!.color) && inPalette(i!.color, colors)).length;
     const key = pieces.map((i) => i!.id).sort().join();
     if (hits === 0 || seen.has(key)) continue; // all-neutral or same pieces as a better combination
     seen.add(key);
@@ -237,8 +243,23 @@ export function basicColorName(hex: string): string {
   if (h < 80) return L < 35 ? 'marron' : L < 58 && h < 60 ? 'terracotta' : C < 45 ? 'camel' : 'orange';
   if (h < 115) return L < 35 ? 'marron' : C < 30 ? 'kaki' : 'jaune';
   if (h < 175) return 'vert';
-  if (h < 290) return L < 26 ? 'bleu marine' : 'bleu';
+  if (h < 300) return L < 26 ? 'bleu marine' : 'bleu';
   return L > 65 ? 'rose' : 'violet';
+}
+
+/** Name of an outfit from its two main pieces, e.g. "Beige et bleu marine". */
+export function outfitTitle(o: Outfit, hexOf: (name: string) => string): string {
+  const [a, b] = [o.pick.top, o.pick.bottom].map((i) => (i ? basicColorName(hexOf(i.color)) : ''));
+  if (!a || !b) return a || b;
+  return a === b ? `Tout en ${a}` : `${a[0].toUpperCase()}${a.slice(1)} et ${b}`;
+}
+
+/** The palette colour that lights an outfit: the most vivid one it doesn't wear. */
+export function lightOf(o: Outfit, hexOf: (name: string) => string): string {
+  const worn = new Set(Object.values(o.pick).map((i) => i!.color));
+  const chroma = (n: string) => Math.hypot(...hexToLab(hexOf(n)).slice(1));
+  const free = o.colors.filter((c) => !worn.has(c));
+  return hexOf([...(free.length ? free : o.colors)].sort((x, y) => chroma(y) - chroma(x))[0]);
 }
 
 /** Short style note from the palette's temperature and value contrast. */

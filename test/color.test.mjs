@@ -58,6 +58,15 @@ test('neutrals fill a slot the palette cannot, and a neutral anchor still gets o
   assert.deepEqual(outfitsFor(jean, [jean, mk('t2', 'top', 'Noir'), mk('s2', 'shoes', 'Noir')], COMBOS, { neutrals }), [], 'all-neutral outfit skipped');
 });
 
+test('a grey pair of shoes completes any palette', () => {
+  const BY = new Map([...COLORS.map((c) => [c.name, c.hex]), ['Souris', '#6b6c6e']]);
+  const mk = (id, slot, color) => ({ id, slot, color, type: id, material: '', photo: '', createdAt: 0 });
+  const [, cols] = [...COMBOS.entries()].find(([, c]) => c.length === 2);
+  const items = [mk('t', 'top', cols[0]), mk('b', 'bottom', cols[1]), mk('s', 'shoes', 'Souris')];
+  const res = outfitsFor(items[0], items, COMBOS, { hexOf: (n) => BY.get(n) });
+  assert.ok(res.length && res.every((o) => o.pick.shoes?.id === 's'));
+});
+
 test('close shades count as palette colours, and shoes are optional', () => {
   const BY = new Map(COLORS.map((c) => [c.name, c.hex]));
   const mk = (id, slot, color) => ({ id, slot, color, type: id, material: '', photo: '', createdAt: 0 });

@@ -27,5 +27,3 @@ export async function pickPhoto(): Promise<Photo | null> {
   return a ? shrink(a.uri, a.width, a.height) : null;
 }
 
-/** Width / height of a photo, kept in a sane range so a panorama doesn't break the layout. */
-export const ratioOf = (p?: { width?: number; height?: number }) => (p?.width && p?.height ? Math.min(2, Math.max(0.5, p.width / p.height)) : 3 / 4);

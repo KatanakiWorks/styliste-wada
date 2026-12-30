@@ -1,110 +1,59 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Animated, Easing, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiKeyForm } from '@/components/api-key-form';
-import { Mannequin } from '@/components/mannequin';
-import { Button, Eyebrow, Screen, T } from '@/components/ui';
-import { Fonts } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-import { updateProfile, useProfile, type Body } from '@/lib/store';
+import { Glow } from '@/components/lay';
+import { Pill, T } from '@/components/ui';
+import { C } from '@/constants/theme';
+import { updateProfile } from '@/lib/store';
 import { COMBOS, hexOf } from '@/lib/wada';
 
-const STEPS = 3;
-const SAMPLE = [COMBOS.get(212), COMBOS.get(88), COMBOS.get(305)].flatMap((c) => c ?? []);
+const SHOWN = [321, 207, 296];
 
+/** First launch: one screen, lit in turn by three of Wada's palettes. */
 export default function WelcomeScreen() {
-  const t = useTheme();
-  const { body } = useProfile();
-  const [step, setStep] = useState(0);
+  const [i, setI] = useState(0);
+  const [fade] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    const t = setInterval(() => {
+      const to = (toValue: number) => Animated.timing(fade, { toValue, duration: 600, easing: Easing.inOut(Easing.quad), useNativeDriver: false });
+      to(0).start(() => {
+        setI((n) => (n + 1) % SHOWN.length);
+        to(1).start();
+      });
+    }, 4200);
+    return () => clearInterval(t);
+  }, [fade]);
+  const colors = COMBOS.get(SHOWN[i]) ?? [];
 
-  function next() {
+  function enter(to: '/' | '/settings') {
     Haptics.selectionAsync();
-    if (step < STEPS - 1) return setStep(step + 1);
     updateProfile({ onboarded: true });
     router.replace('/');
+    if (to === '/settings') router.push(to);
   }
 
-  const choose = (b: Body) => {
-    Haptics.selectionAsync();
-    updateProfile({ body: b });
-  };
-
   return (
-    <Screen>
-      <View style={styles.dots} accessibilityLabel={`Étape ${step + 1} sur ${STEPS}`}>
-        {Array.from({ length: STEPS }, (_, i) => (
-          <View key={i} style={[styles.dot, { backgroundColor: i <= step ? t.text : t.line }]} />
-        ))}
-      </View>
-
-      {step === 0 ? (
-        <View style={styles.step}>
-          <Eyebrow>Bienvenue</Eyebrow>
-          <T style={styles.title}>Votre styliste de poche.</T>
-          <T muted style={styles.lead}>
-            Photographiez vos vêtements. L’app les associe selon les 348 combinaisons de couleurs du peintre japonais Sanzo Wada (1933), apprend vos goûts à chaque swipe et
-            juge votre tenue devant le miroir.
-          </T>
-          <View style={styles.swatches}>
-            {SAMPLE.map((c, i) => (
-              <View key={`${c}-${i}`} style={{ flex: 1, backgroundColor: hexOf(c) }} />
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <SafeAreaView style={{ flex: 1, padding: 24, gap: 14 }}>
+        <Animated.View style={{ flex: 1, opacity: fade, alignItems: 'center', justifyContent: 'center' }} accessible={false}>
+          <Glow color={hexOf(colors[0])} strength={0.9} />
+          {/* a hanging palette, in the proportions Wada gives each colour */}
+          <View style={{ width: '58%', height: '74%', borderRadius: 40, overflow: 'hidden' }}>
+            {colors.map((c, k) => (
+              <View key={c} style={{ flex: [5, 4, 2, 1.2][k], backgroundColor: hexOf(c) }} />
             ))}
           </View>
-          <T muted style={{ fontSize: 12 }}>Tout reste sur votre téléphone.</T>
+        </Animated.View>
+        <T v="title">Tes vêtements, accordés par un maître des couleurs</T>
+        <T dim>Photographie ton placard. L’app compose tes tenues avec les 348 palettes de Sanzo Wada et apprend ce que tu aimes.</T>
+        <View style={{ gap: 10, marginTop: 8 }}>
+          <Pill kind="main" label="Commencer" onPress={() => enter('/')} />
+          <Pill label="J’ai déjà une clé Gemini" onPress={() => enter('/settings')} />
         </View>
-      ) : null}
-
-      {step === 1 ? (
-        <View style={styles.step}>
-          <Eyebrow>Étape 2</Eyebrow>
-          <T style={styles.title}>Votre silhouette.</T>
-          <T muted style={styles.lead}>Elle sert à montrer les tenues portées. Modifiable à tout moment dans les paramètres.</T>
-          <View style={styles.bodies}>
-            {(['homme', 'femme'] as Body[]).map((b) => (
-              <Pressable
-                key={b}
-                onPress={() => choose(b)}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: body === b }}
-                style={[styles.bodyCard, { borderColor: body === b ? t.text : t.line, borderWidth: body === b ? 1.5 : 1 }]}>
-                <View style={styles.figure}>
-                  <Mannequin pick={{}} body={b} />
-                </View>
-                <Eyebrow style={{ color: t.text, textAlign: 'center' }}>{b === 'homme' ? 'Homme' : 'Femme'}</Eyebrow>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      ) : null}
-
-      {step === 2 ? (
-        <View style={styles.step}>
-          <Eyebrow>Étape 3</Eyebrow>
-          <T style={styles.title}>Votre clé Gemini.</T>
-          <ApiKeyForm />
-          <T muted style={{ fontSize: 12 }}>Pas de clé pour l’instant ? Vous pourrez l’ajouter plus tard dans Placard › Paramètres.</T>
-        </View>
-      ) : null}
-
-      <View style={styles.actions}>
-        <Button primary label={step === STEPS - 1 ? 'Entrer dans l’app' : step === 0 ? 'Commencer' : 'Continuer'} onPress={next} />
-        {step > 0 ? <Button ghost label="Retour" onPress={() => setStep(step - 1)} /> : null}
-      </View>
-    </Screen>
+      </SafeAreaView>
+    </View>
   );
 }
-
-const styles = StyleSheet.create({
-  dots: { flexDirection: 'row', gap: 6, marginTop: 8 },
-  dot: { flex: 1, height: 2 },
-  step: { gap: 16, paddingTop: 12 },
-  title: { fontFamily: Fonts.display, fontSize: 44, lineHeight: 50, letterSpacing: -0.6 },
-  lead: { fontSize: 15, lineHeight: 23 },
-  swatches: { flexDirection: 'row', height: 64, marginTop: 8 },
-  bodies: { flexDirection: 'row', gap: 12 },
-  bodyCard: { flex: 1, paddingVertical: 16, gap: 10 },
-  figure: { height: 220 },
-  actions: { gap: 4, marginTop: 8 },
-});

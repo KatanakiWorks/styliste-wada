@@ -1,77 +1,88 @@
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Mannequin } from '@/components/mannequin';
-import { Button, Eyebrow, H1, Mono, Screen, T } from '@/components/ui';
-import { useTheme } from '@/hooks/use-theme';
-import { OCCASIONS } from '@/lib/advice';
-import { SLOTS, type Outfit } from '@/lib/color';
-import { removeLook, useCloset, useLooks, useProfile } from '@/lib/store';
+import { Glow, Lay } from '@/components/lay';
+import { Pill, Screen, Sheet, T } from '@/components/ui';
+import { C } from '@/constants/theme';
+import { lightOf, outfitTitle, type Outfit } from '@/lib/color';
+import { removeLook, useCloset, useLooks } from '@/lib/store';
+import { COMBOS, hexOf } from '@/lib/wada';
 
 export default function LooksScreen() {
-  const t = useTheme();
   const looks = useLooks();
   const items = useCloset();
-  const { body } = useProfile();
+  const [open, setOpen] = useState<number>();
+
+  const cards = looks.map((l) => {
+    const pick: Outfit['pick'] = Object.fromEntries(l.ids.flatMap((id) => items.filter((i) => i.id === id)).map((i) => [i.slot, i]));
+    const outfit: Outfit = { combo: l.combo, colors: COMBOS.get(l.combo) ?? [], pick };
+    return { ...l, outfit, title: outfitTitle(outfit, hexOf), light: outfit.colors.length ? lightOf(outfit, hexOf) : C.line };
+  });
+  const card = cards.find((c) => c.at === open);
 
   return (
-    <Screen>
-      <View style={styles.head}>
-        <H1>Mes looks</H1>
-        <Mono muted>{`${looks.length} gardé${looks.length > 1 ? 's' : ''}`}</Mono>
-      </View>
-      {!looks.length ? (
-        <View style={[styles.empty, { borderColor: t.line }]}>
-          <T muted>Les tenues que vous gardez dans le Composer (swipe à droite ou « Garder ») apparaissent ici.</T>
-          <Button label="Ouvrir le Composer" onPress={() => router.push('/composer')} />
+    <Screen title="Looks">
+      {cards.length ? (
+        <View style={styles.grid}>
+          {cards.map((c) => (
+            <Pressable
+              key={c.at}
+              onPress={() => setOpen(c.at)}
+              accessibilityRole="button"
+              accessibilityLabel={c.title}
+              style={({ pressed }) => [styles.card, { transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+              <Glow color={c.light} />
+              <Lay pick={c.outfit.pick} style={{ margin: 14 }} />
+            </Pressable>
+          ))}
         </View>
-      ) : null}
-      {looks.map((look) => {
-        const pieces = look.ids.flatMap((id) => items.filter((i) => i.id === id));
-        const pick: Outfit['pick'] = Object.fromEntries(pieces.map((i) => [i.slot, i]));
-        const occasion = OCCASIONS.find(([k]) => k === look.occasion)?.[1] ?? '';
-        return (
-          <View key={look.at} style={[styles.card, { borderColor: t.line }]}>
-            <View style={styles.figure}>
-              <Mannequin pick={pick} body={body} />
+      ) : (
+        <View style={{ gap: 14, paddingTop: 40 }}>
+          <T v="heading">Aucun look gardé</T>
+          <T dim>Quand une tenue te plaît, touche le cœur ou glisse-la vers la droite. Elle t’attendra ici.</T>
+          <Pill kind="main" label="Voir les tenues" onPress={() => router.navigate('/composer')} />
+        </View>
+      )}
+
+      <Sheet open={!!card} onClose={() => setOpen(undefined)}>
+        {card ? (
+          <>
+            <View style={styles.big}>
+              <Glow color={card.light} />
+              <Lay pick={card.outfit.pick} style={{ margin: 22 }} />
             </View>
-            <View style={styles.info}>
-              <Pressable onPress={() => router.push(`/palette/${look.combo}`)} hitSlop={6}>
-                <Eyebrow>{`Wada n° ${look.combo}`}</Eyebrow>
-              </Pressable>
-              <T muted style={{ fontSize: 12 }}>
-                {[occasion, new Date(look.at).toLocaleDateString('fr-FR')].filter(Boolean).join(' · ')}
-              </T>
-              {SLOTS.map((s) =>
-                pick[s] ? (
-                  <View key={s} style={styles.row}>
-                    <Image source={{ uri: pick[s]!.photo }} style={[styles.thumb, { backgroundColor: t.backgroundElement }]} contentFit="cover" />
-                    <T numberOfLines={1} style={{ fontSize: 12, flex: 1 }}>
-                      {pick[s]!.type}
-                    </T>
-                  </View>
-                ) : null,
-              )}
-              <Pressable onPress={() => removeLook(look.at)} accessibilityRole="button" hitSlop={6}>
-                <T muted style={{ fontSize: 12, textDecorationLine: 'underline' }}>
-                  Retirer ce look
-                </T>
-              </Pressable>
+            <View>
+              <T v="heading">{card.title}</T>
+              <T dim>{`Gardé le ${new Date(card.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`}</T>
             </View>
-          </View>
-        );
-      })}
+            <View style={{ gap: 10 }}>
+              <Pill
+                kind="main"
+                icon="mirror"
+                label="Essayer devant le miroir"
+                onPress={() => {
+                  setOpen(undefined);
+                  router.push({ pathname: '/mirror', params: { look: card.ids.join(',') } });
+                }}
+              />
+              <Pill
+                label="Retirer ce look"
+                onPress={() => {
+                  setOpen(undefined);
+                  removeLook(card.at);
+                }}
+              />
+            </View>
+          </>
+        ) : null}
+      </Sheet>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
-  empty: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 2, padding: 16, gap: 12 },
-  card: { flexDirection: 'row', borderWidth: 1, borderRadius: 2, padding: 10, gap: 10 },
-  figure: { width: '38%', aspectRatio: 200 / 410 },
-  info: { flex: 1, gap: 6, justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  thumb: { width: 34, height: 34, borderRadius: 8 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  card: { flexBasis: '45%', flexGrow: 1, maxWidth: '49%', aspectRatio: 0.68, borderRadius: 28, overflow: 'hidden', backgroundColor: C.sheet },
+  big: { height: 380, borderRadius: 28, overflow: 'hidden', backgroundColor: C.bg },
 });

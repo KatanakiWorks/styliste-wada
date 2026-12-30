@@ -1,37 +1,12 @@
-// Editorial black & white: the only colour on screen comes from the garments and the Wada palettes.
-export const Colors = {
-  light: {
-    text: '#0A0A0A',
-    textSecondary: '#737373',
-    background: '#FFFFFF',
-    backgroundElement: '#F5F5F4',
-    backgroundSelected: '#0A0A0A',
-    onSelected: '#FFFFFF',
-    line: '#E5E5E3',
-  },
-  dark: {
-    text: '#F5F5F4',
-    textSecondary: '#8A8A88',
-    background: '#000000',
-    backgroundElement: '#121212',
-    backgroundSelected: '#F5F5F4',
-    onSelected: '#000000',
-    line: '#262626',
-  },
+// "Nuit": true black, white controls. Colour only comes from the clothes and the light of their Wada palette.
+export const C = {
+  bg: '#000000',
+  sheet: '#161618',
+  raised: '#222225',
+  line: '#323236',
+  text: '#FFFFFF',
+  dim: '#A6A6AD',
 } as const;
 
-// The camera is black in both themes.
-export const Camera = { background: '#000000', text: '#FFFFFF', dim: 'rgba(255,255,255,0.6)', line: 'rgba(255,255,255,0.3)' };
-
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
-
-// Fonts are loaded in app/_layout.tsx. Each weight is its own family (fontWeight is unreliable with custom fonts on Android).
-export const Fonts = {
-  display: 'BodoniModa_500Medium',
-  displayItalic: 'BodoniModa_400Regular_Italic',
-  body: 'Inter_400Regular',
-  medium: 'Inter_500Medium',
-  semibold: 'Inter_600SemiBold',
-} as const;
-
-export const Spacing = { one: 4, two: 8, three: 16, four: 24, five: 32 } as const;
+// Loaded in app/_layout.tsx. Each weight is its own family (fontWeight is unreliable with custom fonts on Android).
+export const F = { regular: 'Onest_400Regular', medium: 'Onest_500Medium', semibold: 'Onest_600SemiBold' } as const;

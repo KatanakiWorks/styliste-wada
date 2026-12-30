@@ -1,48 +1,54 @@
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import { Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 
+import { KeyNotice } from '@/components/key-notice';
+import { Tile } from '@/components/lay';
 import { PieceForm, type PieceValue } from '@/components/piece-form';
-import { KeyBanner } from '@/components/key-banner';
-import { Button, H1, Screen, T } from '@/components/ui';
-import { useFittedSize } from '@/hooks/use-fitted-size';
-import { useTheme } from '@/hooks/use-theme';
+import { Pill, Screen, T } from '@/components/ui';
 import { nearestColors } from '@/lib/color';
+import { cutout, type Cutout } from '@/lib/cutout';
+import { notify } from '@/lib/dialog';
 import { analyzeGarment, NO_KEY } from '@/lib/gemini';
-import { ratioOf } from '@/lib/pick';
 import { addItem, getPending, setPending } from '@/lib/store';
-import { COLORS } from '@/lib/wada';
+import { COLORS, hexOf } from '@/lib/wada';
 
 export default function AddScreen() {
-  const t = useTheme();
   const [pending] = useState(getPending);
-  const size = useFittedSize(ratioOf(pending ?? undefined));
-  const [status, setStatus] = useState<'loading' | 'done' | 'error'>('loading');
+  const [cut, setCut] = useState<Cutout | null>();
+  const [reading, setReading] = useState(true);
   const [error, setError] = useState('');
   const [measured, setMeasured] = useState<string>();
   const [value, setValue] = useState<PieceValue>({ type: '', material: '' });
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!pending) return;
     let live = true;
+    // The device measures the colour from the cutout; Gemini names the piece. Whichever comes first
+    // fills the form, and nothing the person has already typed or chosen is replaced.
+    const colour = (hex: string) => {
+      setMeasured(hex);
+      setValue((v) => ({ ...v, color: v.color ?? nearestColors(hex, COLORS, 1)[0].name }));
+    };
+    const cutting = cutout(pending.uri).then((c) => {
+      if (!live) return c;
+      setCut(c);
+      if (c) colour(c.hex);
+      return c;
+    });
     analyzeGarment(pending.base64)
-      .then((a) => {
+      .then(async (a) => {
+        const c = await cutting;
         if (!live) return;
-        setMeasured(a.hex);
-        setValue({ slot: a.slot, type: a.type, material: a.material, color: a.hex ? nearestColors(a.hex, COLORS, 1)[0].name : undefined });
-        setStatus('done');
+        setValue((v) => ({ ...v, slot: v.slot ?? a.slot, type: v.type || a.type, material: v.material || a.material }));
+        if (!c && a.hex) colour(a.hex);
       })
       .catch((e: Error) => {
-        if (!live) return;
-        setError(
-          e.message === NO_KEY
-            ? 'Analyse IA désactivée : ajoutez votre clé Gemini dans Paramètres. En attendant, renseignez la pièce à la main.'
-            : `Analyse impossible (${e.message}). Renseignez la pièce à la main.`,
-        );
-        setStatus('error');
-      });
+        if (live && e.message !== NO_KEY) setError(`Reconnaissance impossible : ${e.message}`);
+      })
+      .finally(() => live && setReading(false));
     return () => {
       live = false;
     };
@@ -51,39 +57,36 @@ export default function AddScreen() {
   if (!pending) return <Redirect href="/" />;
 
   const { slot, type, material, color } = value;
-  function save() {
-    if (!slot || !color || !pending) return;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    addItem({ slot, type: type.trim().toLowerCase(), material: material.trim().toLowerCase(), color, measuredHex: measured }, pending.uri);
-    setPending(null);
-    router.replace('/closet');
+  async function save() {
+    if (!slot || !color || !pending || saving) return;
+    setSaving(true);
+    try {
+      await addItem({ slot, type: type.trim().toLowerCase(), material: material.trim().toLowerCase(), color, measuredHex: measured, cut: !!cut }, cut?.uri ?? pending.uri);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setPending(null);
+      router.replace('/closet');
+    } catch (e) {
+      setSaving(false);
+      notify('Enregistrement impossible', e);
+    }
   }
 
+  const wait = cut === undefined ? 'J’efface le fond…' : reading ? 'Je reconnais la pièce…' : '';
   return (
-    <Screen>
-      <H1>Nouvelle pièce</H1>
-      <KeyBanner what="l’analyse automatique de la pièce" />
-      <Image source={{ uri: pending.uri }} style={[styles.photo, size, { backgroundColor: t.backgroundElement }]} contentFit="contain" />
-
-      {status === 'loading' ? (
-        <View style={styles.row}>
-          <ActivityIndicator />
-          <T muted>Analyse de la pièce…</T>
-        </View>
-      ) : (
-        <>
-          {error ? <T muted>{error}</T> : null}
-          {/* mounted once the analysis is done, so the colour picker starts from the measured colour */}
-          <PieceForm value={value} onChange={setValue} measured={measured} />
-          <T muted style={{ fontSize: 12 }}>La lumière fausse souvent la couleur. Choisissez la teinte qui ressemble le plus au vêtement réel.</T>
-          <Button primary label="Ajouter au placard" onPress={save} disabled={!slot || !color || !type.trim()} />
-        </>
-      )}
+    <Screen title="Nouvelle pièce" back>
+      <View>
+        <Tile item={{ photo: cut?.uri ?? pending.uri, cut: !!cut, type: type || 'Nouvelle pièce' }} light={color ? hexOf(color) : undefined} style={{ height: 340 }} />
+        {wait ? (
+          <View style={{ position: 'absolute', bottom: 14, alignSelf: 'center', flexDirection: 'row', gap: 10, backgroundColor: 'rgba(0,0,0,0.75)', borderRadius: 20, paddingHorizontal: 16, height: 40, alignItems: 'center' }}>
+            <ActivityIndicator color="#fff" size="small" />
+            <T v="small">{wait}</T>
+          </View>
+        ) : null}
+      </View>
+      {error ? <T dim>{error}</T> : null}
+      <PieceForm value={value} onChange={setValue} measured={measured} waiting={cut === undefined} />
+      <Pill kind="main" label="Ajouter au placard" onPress={save} busy={saving} disabled={!slot || !color || !type.trim() || cut === undefined} />
+      <KeyNotice what="que l’app reconnaisse les pièces toute seule" />
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  photo: { alignSelf: 'center', borderRadius: 2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-});

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Styliste</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Photographie ton placard. L'app compose tes tenues avec les 348 palettes de Sanzo Wada." />
+    <meta name="theme-color" content="#000000" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Styliste" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="/styliste-wada/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/styliste-wada/apple-touch-icon.png" />
+    <style>
+      html, body, #root { height: 100%; margin: 0; background: #000; color-scheme: dark; }
+      body { overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+      #root { display: flex; }
+      input { outline: none; }
+      :focus-visible { outline: 2px solid #fff !important; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <noscript>Styliste a besoin de JavaScript pour fonctionner.</noscript>
+    <div id="root"></div>
+    <script>
+      if ('serviceWorker' in navigator && location.hostname !== 'localhost')
+        addEventListener('load', () => navigator.serviceWorker.register('/styliste-wada/sw.js').catch(() => {}));
+    </script>
+  </body>
+</html>

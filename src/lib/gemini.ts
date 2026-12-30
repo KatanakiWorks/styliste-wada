@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { getApiKey } from '@/lib/api-key';
 import type { Item, Slot } from '@/lib/color';
 import { SLOTS } from '@/lib/color';
@@ -30,7 +32,8 @@ async function interact(body: object, timeoutMs = 20000): Promise<any[]> {
       headers: {
         'x-goog-api-key': key,
         'Content-Type': 'application/json',
-        'Api-Revision': '2026-05-20',
+        // Google doesn't let a browser send this header
+        ...(Platform.OS === 'web' ? {} : { 'Api-Revision': '2026-05-20' }),
       },
       body: JSON.stringify(body),
       signal: ctl.signal,
@@ -59,7 +62,7 @@ async function interact(body: object, timeoutMs = 20000): Promise<any[]> {
 const jpeg = (data: string) => ({
   type: 'image',
   data,
-  mime_type: 'image/jpeg',
+  mime_type: data.startsWith('iVBOR') ? 'image/png' : 'image/jpeg', // cutouts are PNG
 });
 const retryable = (e: unknown) => e instanceof GeminiError && [408, 429, 500, 503].includes(e.status);
 
@@ -179,9 +182,9 @@ export type Score = { score: number; comment: string };
 export type MirrorReview = { beauty: Score; colors: Score; drip: Score; verdict: string; tips: Tip[] };
 
 export const CRITERIA: { key: 'beauty' | 'colors' | 'drip'; label: string }[] = [
-  { key: 'beauty', label: 'Esthétique' },
-  { key: 'colors', label: 'Mariage des couleurs' },
-  { key: 'drip', label: 'Drip / flow' },
+  { key: 'beauty', label: 'Allure' },
+  { key: 'colors', label: 'Couleurs' },
+  { key: 'drip', label: 'Style' },
 ];
 
 export async function mirrorCheck(imageBase64: string, pieces: Item[]): Promise<MirrorReview> {

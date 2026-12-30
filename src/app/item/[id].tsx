@@ -1,21 +1,21 @@
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Tile } from '@/components/lay';
 import { PieceForm, type PieceValue } from '@/components/piece-form';
-import { Button, H1, Screen } from '@/components/ui';
-import { useFittedSize } from '@/hooks/use-fitted-size';
-import { useTheme } from '@/hooks/use-theme';
-import { getItem, removeItem, updateItem } from '@/lib/store';
+import { goBack, Pill, Screen } from '@/components/ui';
+import { cutout } from '@/lib/cutout';
+import { confirm, notify } from '@/lib/dialog';
+import { removeItem, setItemPhoto, updateItem, useCloset } from '@/lib/store';
+import { hexOf } from '@/lib/wada';
 
 export default function EditItemScreen() {
-  const t = useTheme();
-  const size = useFittedSize(3 / 4);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [item] = useState(() => getItem(id));
+  const item = useCloset().find((i) => i.id === id);
   const [value, setValue] = useState<PieceValue>(() => ({ slot: item?.slot, type: item?.type ?? '', material: item?.material ?? '', color: item?.color }));
+  const [cutting, setCutting] = useState(false);
 
   if (!item) return <Redirect href="/closet" />;
   const { slot, type, material, color } = value;
@@ -24,39 +24,38 @@ export default function EditItemScreen() {
   function save() {
     if (!slot || !color || !type.trim()) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    updateItem(item!.id, { slot, type: type.trim().toLowerCase(), material: material.trim().toLowerCase(), color });
-    router.back();
+    updateItem(id, { slot, type: type.trim().toLowerCase(), material: material.trim().toLowerCase(), color });
+    goBack();
   }
-
-  function confirmDelete() {
-    Alert.alert('Supprimer cette pièce ?', `${item!.type} sera retirée du placard avec sa photo, ainsi que les looks qui la contiennent.`, [
-      { text: 'Annuler', style: 'cancel' },
-      {
-        text: 'Supprimer',
-        style: 'destructive',
-        onPress: () => {
-          removeItem(item!.id);
-          router.back();
-        },
-      },
-    ]);
+  async function cut() {
+    setCutting(true);
+    const c = await cutout(item!.photo);
+    if (c) await setItemPhoto(id, c);
+    else notify('Fond non effacé', 'Le vêtement ne se détache pas assez du fond. Reprends la photo sur un fond uni.');
+    setCutting(false);
   }
 
   return (
-    <Screen>
-      <H1>Modifier la pièce</H1>
-      <Image source={{ uri: item.photo }} style={[styles.photo, size, { backgroundColor: t.backgroundElement }]} contentFit="contain" />
-      <Button label="Composer une tenue avec cette pièce" onPress={() => router.push({ pathname: '/composer', params: { anchor: item.id } })} />
+    <Screen title={item.type} back>
+      <Tile item={item} light={hexOf(color ?? item.color)} style={{ height: 340 }} />
+      <View style={{ gap: 10 }}>
+        <Pill kind="main" label="Voir des tenues avec" onPress={() => router.push({ pathname: '/composer', params: { anchor: id } })} />
+        {!item.cut ? <Pill label="Effacer le fond" onPress={cut} busy={cutting} /> : null}
+      </View>
       <PieceForm value={value} onChange={setValue} measured={item.measuredHex} />
-      <View style={styles.row}>
-        <Button label="Supprimer" onPress={confirmDelete} style={{ flex: 1 }} />
-        <Button primary label="Enregistrer" onPress={save} disabled={!changed || !slot || !color || !type.trim()} style={{ flex: 1.4 }} />
+      <View style={{ gap: 10 }}>
+        <Pill kind={changed ? 'main' : 'raised'} label="Enregistrer" onPress={save} disabled={!changed || !slot || !color || !type.trim()} />
+        <Pill
+          kind="plain"
+          label="Supprimer du placard"
+          onPress={() =>
+            confirm('Supprimer cette pièce ?', 'Sa photo et les looks qui la contiennent seront supprimés aussi.', () => {
+              goBack();
+              removeItem(id);
+            })
+          }
+        />
       </View>
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  photo: { alignSelf: 'center', borderRadius: 2 },
-  row: { flexDirection: 'row', gap: 8 },
-});

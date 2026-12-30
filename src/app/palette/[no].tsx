@@ -1,57 +1,38 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { View } from 'react-native';
 
-import { Button, Eyebrow, H1, Mono, Screen, Swatch, T } from '@/components/ui';
-import { useTheme } from '@/hooks/use-theme';
-import { COMBOS, colorOf } from '@/lib/wada';
+import { Screen, T } from '@/components/ui';
+import { basicColorName, hexToLab } from '@/lib/color';
+import { colorOf, COMBOS } from '@/lib/wada';
 
-const WEIGHTS = [5, 3, 1.4, 0.8]; // dominant colour first, accent last
+const WEIGHTS = [5, 3.6, 2.4, 1.7];
 
 export default function PaletteScreen() {
-  const t = useTheme();
   const { no } = useLocalSearchParams<{ no: string }>();
-  const names = COMBOS.get(Number(no)) ?? [];
-  const colors = names.map(colorOf).filter((c) => c !== undefined);
+  const colors = (COMBOS.get(Number(no)) ?? []).flatMap((n) => colorOf(n) ?? []);
 
   return (
-    <Screen>
-      <View>
-        <Eyebrow>Dictionnaire de Sanzo Wada</Eyebrow>
-        <H1>Combinaison n° {no}</H1>
-      </View>
+    <Screen title={`Palette ${no}`} back>
       {colors.length ? (
         <>
-          <View style={styles.blocks}>
-            {colors.map((c, i) => (
-              <View key={c.name} style={{ flex: WEIGHTS[i], backgroundColor: c.hex }} />
-            ))}
-          </View>
-          <View>
-            {colors.map((c) => (
-              <View key={c.name} style={[styles.row, { borderBottomColor: t.line }]}>
-                <Swatch hex={c.hex} />
-                <T style={{ flex: 1 }}>{c.name}</T>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Mono muted>{c.hex}</Mono>
-                  <Mono muted>CMJN {c.cmyk.join(' ')}</Mono>
+          <View style={{ height: 480, borderRadius: 34, overflow: 'hidden' }}>
+            {colors.map((c, i) => {
+              const ink = hexToLab(c.hex)[0] > 58 ? '#000' : '#fff';
+              return (
+                <View key={c.name} style={{ flex: WEIGHTS[i], backgroundColor: c.hex, padding: 20, justifyContent: 'flex-end' }}>
+                  <T strong style={{ color: ink }}>
+                    {c.name}
+                  </T>
+                  <T v="small" style={{ color: ink }}>{`${basicColorName(c.hex)}, ${c.hex}`}</T>
                 </View>
-              </View>
-            ))}
+              );
+            })}
           </View>
-          <T muted style={{ fontSize: 13 }}>
-            Wada rappelle que la quantité de chaque couleur change l’équilibre. La teinte dominante couvre le haut et le bas ; la plus sombre ou la plus vive reste en
-            petite surface, aux chaussures ou en accessoire.
-          </T>
+          <T dim>Pour Wada, la quantité compte autant que la couleur. Porte une couleur en grand, une deuxième pour la soutenir, et les autres par petites touches : chaussures, montre ou ceinture.</T>
         </>
       ) : (
-        <T muted>Cette combinaison n’existe pas.</T>
+        <T dim>Cette palette n’existe pas.</T>
       )}
-      <Button label="Fermer" onPress={() => router.back()} />
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  blocks: { flexDirection: 'row', height: 160, borderRadius: 2, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-});

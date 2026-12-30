@@ -39,7 +39,7 @@ export const OCCASIONS = [
 export type Occasion = (typeof OCCASIONS)[number][0];
 
 /** Rule-based adjustments for occasion and weather. */
-export function contextTips(o: Outfit, occasion: Occasion, w: Weather | null): string[] {
+export function contextTips(o: Outfit, occasion: Occasion | null, w: Weather | null): string[] {
   const t = (s: keyof Outfit['pick']) => (o.pick[s] ? `${o.pick[s]!.type} ${o.pick[s]!.material}` : '').toLowerCase();
   const tips: string[] = [];
   if (occasion === 'date' && /sabot|claquette|tong|mule/.test(t('shoes')))

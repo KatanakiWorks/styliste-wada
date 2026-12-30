@@ -1,51 +1,41 @@
-# Styliste Wada (nom provisoire)
+# Styliste
 
-Styliste de poche pour iOS et Android (Expo SDK 58). Photographiez vos vêtements, l'app compose des tenues avec les 348 combinaisons du *Dictionary of Color Combinations* de Sanzo Wada, les montre sur une silhouette 3D et note votre look devant le miroir.
+Photographie ton placard, l'app compose tes tenues avec les 348 palettes de *A Dictionary of Color Combinations* de Sanzo Wada, apprend ce que tu aimes et note ton look devant le miroir.
 
-## Démarrer
+## Utiliser l'app
+
+- **Sur n'importe quel appareil** : https://katanakiworks.github.io/styliste-wada/ puis « Ajouter à l'écran d'accueil » (téléphone) ou l'icône d'installation du navigateur (ordinateur).
+- **Sur Android** : télécharge `styliste.apk` depuis la [dernière version](https://github.com/KatanakiWorks/styliste-wada/releases/latest) et ouvre-le. Android demande d'autoriser l'installation depuis ton navigateur.
+
+Le fond des photos est effacé et la couleur mesurée **sur l'appareil**, sans compte et gratuitement. Ton placard ne quitte pas l'appareil.
+
+## Clé Gemini (facultative)
+
+La reconnaissance automatique des pièces, les conseils et l'avis du miroir utilisent l'API Gemini. Chacun utilise sa propre clé : crée-la sur https://aistudio.google.com/apikey, puis colle-la dans **Placard › Paramètres**. Sans clé, tu nommes tes pièces à la main et tout le reste marche.
+
+La clé est chiffrée par le téléphone dans l'app Android. Dans la web app, elle est gardée par le navigateur, sans chiffrement : ne l'enregistre pas sur un ordinateur partagé.
+
+## Développer
 
 ```bash
 npm install
-npx expo start
+npx expo start      # w ouvre la version web
+npm test
 ```
 
-Scannez le QR code avec **Expo Go** (tous les modules utilisés y sont inclus).
+Dans Expo Go, tout marche sauf l'effacement du fond, qui a besoin de l'APK ou de la web app. Une clé mise dans `.env` pour développer finirait dans une app compilée chez toi : laisse GitHub compiler, ou ajoute `EXPO_NO_DOTENV=1`.
 
-## Votre clé Gemini
+- Chaque `git push` sur `main` met la web app à jour (`.github/workflows/release.yml`).
+- Un tag de version publie l'APK : `git tag v2.0.1 && git push --tags`. Augmente aussi `version` et `android.versionCode` dans `app.json`.
 
-L'analyse des pièces, les conseils, le Mirror Check et le lookbook utilisent l'API Gemini de Google. **Chaque utilisateur utilise sa propre clé** :
-
-1. Créez une clé gratuite sur https://aistudio.google.com/apikey.
-2. Dans l'app : **Placard → Paramètres → Clé API Gemini**, collez-la, puis « Vérifier et enregistrer ».
-
-La clé est vérifiée auprès de Google, puis chiffrée sur le téléphone (Keychain iOS / Keystore Android via `expo-secure-store`). Elle n'est jamais écrite dans le code ni envoyée ailleurs que chez Google. Sans clé, l'app fonctionne quand même : on renseigne les pièces à la main.
-
-La génération d'images (lookbook) nécessite la facturation activée sur Google AI Studio ; le reste fonctionne avec l'offre gratuite.
-
-**Développement uniquement** : vous pouvez mettre une clé dans `.env` (voir `.env.example`). Elle est alors incluse dans le bundle : ne commitez jamais `.env` (il est dans `.gitignore`) et ne publiez pas de build qui la contient.
-
-## Écrans
-
-| Écran | Fichier | Rôle |
-| --- | --- | --- |
-| Caméra | `src/app/(tabs)/index.tsx` | Photo ou import depuis la galerie. Glisser : placard / composer. |
-| Placard | `src/app/(tabs)/closet.tsx` | Pièces, filtres, accès aux paramètres. |
-| Composer | `src/app/(tabs)/composer.tsx` | Tenues à swiper, silhouette 3D, conseils, inspirations. |
-| Looks | `src/app/(tabs)/looks.tsx` | Tenues gardées. |
-| Nouvelle pièce | `src/app/add.tsx` | Analyse Gemini + teinte Wada la plus proche (ΔE CIEDE2000), corrigeable. |
-| Modifier la pièce | `src/app/item/[id].tsx` | Catégorie, nom, matière, couleur, suppression. |
-| Mirror Check | `src/app/mirror.tsx` | Notes esthétique / couleurs / drip, verdict, 3 ajustements. |
-| Inspirations | `src/app/inspiration.tsx` | Lookbook Gemini et recherche Pinterest. |
-| Paramètres | `src/app/settings.tsx` | Clé Gemini, silhouette, thème, météo, données. |
-
-## Logique
-
-- `src/lib/color.ts` : Lab, ΔE CIEDE2000, moteur de tenues (neutres, nuances proches), goûts appris des swipes. Testé : `npm test`.
-- `src/lib/gemini.ts` : appels Gemini (API Interactions) avec bascule automatique de modèle.
-- `src/lib/api-key.ts` : clé de l'utilisateur dans le stockage chiffré.
-- `src/lib/store.ts` : placard, looks, profil (SQLite kv-store, photos dans le dossier documents). Tout reste sur le téléphone.
-- `src/components/mannequin-3d.tsx` : silhouette 3D (three.js / React Three Fiber).
+| Dossier | Contenu |
+| --- | --- |
+| `src/app` | Écrans |
+| `src/lib/color.ts` | Couleurs (Lab, CIEDE2000), choix des tenues, goûts. Testé. |
+| `src/lib/kv.ts`, `kv.web.ts` | Stockage sur téléphone, dans le navigateur |
+| `src/lib/cutout.web.ts`, `modules/cutout` | Effacement du fond, web et Android |
+| `src/lib/gemini.ts` | Appels Gemini |
 
 ## Crédits
 
-Palettes : Sanzo Wada, *A Dictionary of Color Combinations* (1933–1934). Données numérisées par Matt DesLauriers, licence MIT (`src/data/wada.json`).
+Palettes : Sanzo Wada, données numérisées par [Matt DesLauriers](https://github.com/mattdesl/dictionary-of-colour-combinations) (MIT). Effacement du fond : [U²-Net](https://github.com/xuebinqin/U-2-Net) (Apache 2.0), exécuté par [ONNX Runtime](https://onnxruntime.ai) (MIT). Police : Onest (OFL).

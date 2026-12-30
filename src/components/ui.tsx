@@ -1,197 +1,149 @@
+import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/icon';
-import { Fonts, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { C, F } from '@/constants/theme';
 
-export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
-  const t = useTheme();
-  const body = <View style={styles.body}>{children}</View>;
+const SIZES = {
+  title: { fontFamily: F.semibold, fontSize: 32, lineHeight: 37, letterSpacing: -0.9 },
+  heading: { fontFamily: F.semibold, fontSize: 21, lineHeight: 26, letterSpacing: -0.4 },
+  body: { fontFamily: F.regular, fontSize: 16, lineHeight: 23 },
+  small: { fontFamily: F.regular, fontSize: 14, lineHeight: 20 },
+} satisfies Record<string, TextStyle>;
+
+export function T({ v = 'body', dim, strong, style, ...rest }: TextProps & { v?: keyof typeof SIZES; dim?: boolean; strong?: boolean }) {
+  return <Text {...rest} style={[SIZES[v], { color: dim ? C.dim : C.text }, strong && { fontFamily: F.semibold }, style]} />;
+}
+
+/** A screen with its title, and a back button when it was pushed on top of another. */
+export function Screen({ title, back, right, children }: { title: string; back?: boolean; right?: ReactNode; children: ReactNode }) {
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: t.background }} edges={['top', 'left', 'right']}>
-      {scroll ? (
-        <ScrollView contentContainerStyle={{ paddingBottom: Spacing.five }} showsVerticalScrollIndicator={false}>
-          {body}
-        </ScrollView>
-      ) : (
-        body
-      )}
+    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <View style={styles.header}>
+          {back ? <Round icon="back" label="Retour" size={44} onPress={goBack} /> : null}
+          <T v="title" style={{ flex: 1 }} accessibilityRole="header">
+            {title}
+          </T>
+          {right}
+        </View>
+        {children}
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
-type Weight = 'regular' | 'medium' | 'semibold';
-const FAMILY: Record<Weight, string> = { regular: Fonts.body, medium: Fonts.medium, semibold: Fonts.semibold };
+/** A page opened from its own address (web, shared link) has nothing to go back to. */
+export const goBack = () => (router.canGoBack() ? router.back() : router.replace('/composer'));
 
-export function T({
-  children,
-  style,
-  muted,
-  weight = 'regular',
-  numberOfLines,
-}: {
-  children: ReactNode;
-  style?: StyleProp<TextStyle>;
-  muted?: boolean;
-  weight?: Weight;
-  numberOfLines?: number;
+export function Pill({ label, onPress, kind = 'raised', icon, busy, disabled, style }: {
+  label: string;
+  onPress: () => void;
+  kind?: 'main' | 'raised' | 'plain';
+  icon?: IconName;
+  busy?: boolean;
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
 }) {
-  const t = useTheme();
+  const color = kind === 'main' ? '#000' : C.text;
   return (
-    <Text numberOfLines={numberOfLines} style={[{ color: muted ? t.textSecondary : t.text, fontSize: 14, lineHeight: 20, fontFamily: FAMILY[weight] }, style]}>
-      {children}
-    </Text>
+    <Pressable
+      onPress={onPress}
+      disabled={disabled || busy}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }}
+      style={({ pressed }) => [
+        styles.pill,
+        kind !== 'plain' && { backgroundColor: kind === 'main' ? C.text : C.raised },
+        { opacity: disabled ? 0.35 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] },
+        style,
+      ]}>
+      {busy ? <ActivityIndicator color={color} /> : icon ? <Icon name={icon} size={21} color={color} /> : null}
+      <T numberOfLines={1} strong style={{ color, flexShrink: 1 }}>
+        {label}
+      </T>
+    </Pressable>
   );
 }
 
-/** Screen title in the display serif. */
-export const H1 = ({ children }: { children: ReactNode }) => <T style={styles.h1}>{children}</T>;
-export const H3 = ({ children }: { children: ReactNode }) => <T style={styles.h3}>{children}</T>;
-export const Eyebrow = ({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) => (
-  <T muted weight="medium" style={[styles.eyebrow, style]}>
-    {children}
-  </T>
-);
-export const Mono = ({ children, muted }: { children: ReactNode; muted?: boolean }) => (
-  <T muted={muted} style={styles.mono}>
-    {children}
-  </T>
-);
-
-/** Title block used at the top of every screen. */
-export function Header({ eyebrow, title, right }: { eyebrow?: string; title: string; right?: ReactNode }) {
+export function Round({ icon, label, onPress, size = 62, main, disabled }: { icon: IconName; label: string; onPress: () => void; size?: number; main?: boolean; disabled?: boolean }) {
   return (
-    <View style={styles.header}>
-      <View style={{ flex: 1, gap: 6 }}>
-        {eyebrow ? <Eyebrow>{eyebrow}</Eyebrow> : null}
-        <H1>{title}</H1>
-      </View>
-      {right}
-    </View>
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [
+        styles.center,
+        { width: size, height: size, borderRadius: size / 2, backgroundColor: main ? C.text : C.raised, opacity: disabled ? 0.35 : 1, transform: [{ scale: pressed ? 0.92 : 1 }] },
+      ]}>
+      <Icon name={icon} size={size * 0.42} color={main ? '#000' : C.text} />
+    </Pressable>
   );
 }
 
 export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress: () => void }) {
-  const t = useTheme();
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        Haptics.selectionAsync();
+        onPress();
+      }}
       accessibilityRole="button"
-      accessibilityState={{ selected }}
-      hitSlop={4}
-      style={({ pressed }) => [
-        styles.chip,
-        { borderColor: selected ? t.backgroundSelected : t.line, backgroundColor: selected ? t.backgroundSelected : 'transparent', opacity: pressed ? 0.7 : 1 },
-      ]}>
-      <Text style={{ color: selected ? t.onSelected : t.text, fontSize: 13, fontFamily: Fonts.medium }}>{label}</Text>
-    </Pressable>
-  );
-}
-
-/** Rectangular button with a spaced capital label: primary (filled), secondary (outline) or ghost (text only). */
-export function Button({
-  label,
-  onPress,
-  primary,
-  ghost,
-  icon,
-  disabled,
-  style,
-}: {
-  label: string;
-  onPress: () => void;
-  primary?: boolean;
-  ghost?: boolean;
-  icon?: IconName;
-  disabled?: boolean;
-  style?: StyleProp<ViewStyle>;
-}) {
-  const t = useTheme();
-  const fg = primary ? t.onSelected : t.text;
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      style={({ pressed }) => [
-        styles.button,
-        ghost
-          ? { borderColor: 'transparent', height: 40 }
-          : { borderColor: primary ? t.backgroundSelected : t.text, backgroundColor: primary ? t.backgroundSelected : 'transparent' },
-        { opacity: disabled ? 0.3 : pressed ? 0.75 : 1, transform: [{ scale: pressed ? 0.985 : 1 }] },
-        style,
-      ]}>
-      {icon ? <Icon name={icon} size={18} color={fg} /> : null}
-      <Text numberOfLines={1} style={[styles.buttonLabel, { color: fg }, ghost && { textDecorationLine: 'underline' }]}>
+      accessibilityState={{ selected: !!selected }}
+      style={[styles.chip, { backgroundColor: selected ? C.text : C.raised }]}>
+      <T v="small" style={{ color: selected ? '#000' : C.text, fontFamily: F.medium }}>
         {label}
-      </Text>
+      </T>
     </Pressable>
   );
 }
 
-/** Round icon-only button (swipe actions, camera controls). */
-export function IconButton({
-  icon,
-  onPress,
-  label,
-  primary,
-  size = 56,
-  disabled,
-}: {
-  icon: IconName;
-  onPress: () => void;
-  label: string;
-  primary?: boolean;
-  size?: number;
-  disabled?: boolean;
-}) {
-  const t = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [
-        {
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderWidth: 1,
-          borderColor: primary ? t.backgroundSelected : t.text,
-          backgroundColor: primary ? t.backgroundSelected : 'transparent',
-          opacity: disabled ? 0.3 : pressed ? 0.75 : 1,
-          transform: [{ scale: pressed ? 0.94 : 1 }],
-        },
-      ]}>
-      <Icon name={icon} color={primary ? t.onSelected : t.text} />
-    </Pressable>
-  );
-}
-
-export const Swatch = ({ hex, size = 12, radius }: { hex: string; size?: number; radius?: number }) => (
-  <View style={{ width: size, height: size, borderRadius: radius ?? size / 2, backgroundColor: hex, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(127,127,127,0.5)' }} />
+/** One line of chips that scrolls sideways, edge to edge. */
+export const Chips = ({ children }: { children: ReactNode }) => (
+  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
+    {children}
+  </ScrollView>
 );
 
-/** Thin rule between sections. */
-export function Rule() {
-  const t = useTheme();
-  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: t.line }} />;
+export const Input = ({ style, ...rest }: TextInputProps) => <TextInput placeholderTextColor={C.dim} selectionColor={C.text} {...rest} style={[styles.input, style]} />;
+
+/** Titled group. The title names what the group is for. */
+export const Group = ({ title, children }: { title: string; children: ReactNode }) => (
+  <View style={{ gap: 12 }}>
+    <T v="heading">{title}</T>
+    {children}
+  </View>
+);
+
+export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+      <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Fermer" />
+      <View style={styles.sheet}>
+        <View style={styles.grab} />
+        <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 12, paddingBottom: 24 + bottom, gap: 22 }} keyboardShouldPersistTaps="handled">
+          {children}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: 20, paddingTop: Spacing.three, gap: Spacing.three + 2, flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginBottom: 2 },
-  h1: { fontFamily: Fonts.display, fontSize: 38, lineHeight: 44, letterSpacing: -0.5 },
-  h3: { fontFamily: Fonts.display, fontSize: 22, lineHeight: 28 },
-  eyebrow: { fontSize: 10.5, lineHeight: 14, textTransform: 'uppercase', letterSpacing: 2 },
-  mono: { fontFamily: 'monospace', fontSize: 11 },
-  chip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1 },
-  button: { height: 52, paddingHorizontal: 18, borderWidth: 1, borderRadius: 2, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 10 },
-  buttonLabel: { fontFamily: Fonts.semibold, fontSize: 12, letterSpacing: 1.6, textTransform: 'uppercase' },
+  screen: { flex: 1, backgroundColor: C.bg },
+  body: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 40, gap: 26 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 48 },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  pill: { height: 56, borderRadius: 28, paddingHorizontal: 22, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' },
+  chip: { height: 40, borderRadius: 20, paddingHorizontal: 14, justifyContent: 'center' },
+  chips: { flexGrow: 0, marginHorizontal: -20 },
+  input: { height: 54, borderRadius: 18, backgroundColor: C.raised, paddingHorizontal: 18, color: C.text, fontFamily: F.regular, fontSize: 16 },
+  sheet: { maxHeight: '86%', width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: C.sheet, borderTopLeftRadius: 34, borderTopRightRadius: 34, overflow: 'hidden' },
+  grab: { width: 40, height: 5, borderRadius: 3, backgroundColor: C.line, alignSelf: 'center', marginTop: 10 },
 });

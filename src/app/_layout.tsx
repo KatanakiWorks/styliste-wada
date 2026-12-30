@@ -1,39 +1,44 @@
-import { BodoniModa_400Regular_Italic } from '@expo-google-fonts/bodoni-moda/400Regular_Italic';
-import { BodoniModa_500Medium } from '@expo-google-fonts/bodoni-moda/500Medium';
-import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
-import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
-import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
+import { Onest_400Regular } from '@expo-google-fonts/onest/400Regular';
+import { Onest_500Medium } from '@expo-google-fonts/onest/500Medium';
+import { Onest_600SemiBold } from '@expo-google-fonts/onest/600SemiBold';
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
+
+import { C } from '@/constants/theme';
+import { ready } from '@/lib/kv';
 
 SplashScreen.preventAutoHideAsync();
 
+const THEME = { ...DarkTheme, colors: { ...DarkTheme.colors, background: C.bg, card: C.bg, text: C.text, border: C.bg, primary: C.text } };
+
 export default function RootLayout() {
-  const dark = useColorScheme() === 'dark';
-  const c = Colors[dark ? 'dark' : 'light'];
-  const [loaded, error] = useFonts({ BodoniModa_400Regular_Italic, BodoniModa_500Medium, Inter_400Regular, Inter_500Medium, Inter_600SemiBold });
+  const [fonts, error] = useFonts({ Onest_400Regular, Onest_500Medium, Onest_600SemiBold });
+  const [stored, setStored] = useState(false);
+  // a font that fails to load falls back to the system font rather than blocking the app
+  const go = stored && (fonts || !!error);
 
   useEffect(() => {
-    // a font that fails to load falls back to the system font rather than blocking the app
-    if (loaded || error) SplashScreen.hideAsync();
-  }, [loaded, error]);
+    ready.then(() => setStored(true));
+  }, []);
+  useEffect(() => {
+    if (go) SplashScreen.hideAsync();
+  }, [go]);
+  if (!go) return null;
 
-  if (!loaded && !error) return null;
-
-  const base = dark ? DarkTheme : DefaultTheme;
   return (
-    <ThemeProvider value={{ ...base, colors: { ...base.colors, background: c.background, card: c.background, text: c.text, border: c.line, primary: c.text } }}>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false }} />
-        <Stack.Screen name="palette/[no]" options={{ presentation: 'modal' }} />
-      </Stack>
-      <StatusBar style={dark ? 'light' : 'dark'} />
+    <ThemeProvider value={THEME}>
+      {/* on a computer the web app keeps a phone's width */}
+      <View style={{ flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: C.bg }}>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false }} />
+        </Stack>
+      </View>
+      <StatusBar style="light" />
     </ThemeProvider>
   );
 }

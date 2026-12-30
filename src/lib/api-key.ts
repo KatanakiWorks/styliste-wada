@@ -1,8 +1,9 @@
-import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 
-// Each user brings their own Gemini key. It is kept in the phone's encrypted store
-// (iOS Keychain / Android Keystore), never in the code or the repository.
+import { readSecret, writeSecret } from '@/lib/kv';
+
+// Each user brings their own Gemini key. It is kept in the phone's encrypted store, or in this
+// browser for the web app, never in the code or the repository.
 // EXPO_PUBLIC_GEMINI_API_KEY in .env is only a fallback for local development.
 
 const NAME = 'gemini_api_key';
@@ -10,9 +11,9 @@ const DEV_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY || null;
 
 let stored: string | null = null;
 try {
-  stored = SecureStore.getItem(NAME);
+  stored = readSecret(NAME);
 } catch {
-  stored = null; // secure store unavailable (e.g. web): fall back to the dev key
+  stored = null; // storage unavailable: fall back to the dev key
 }
 
 const listeners = new Set<() => void>();
@@ -32,13 +33,13 @@ export function useApiKey(): { key: string | null; source: 'device' | 'dev' | nu
 }
 
 export async function saveApiKey(key: string) {
-  await SecureStore.setItemAsync(NAME, key);
+  await writeSecret(NAME, key);
   stored = key;
   emit();
 }
 
 export async function deleteApiKey() {
-  await SecureStore.deleteItemAsync(NAME);
+  await writeSecret(NAME, null);
   stored = null;
   emit();
 }

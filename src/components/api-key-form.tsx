@@ -1,21 +1,12 @@
 import { useState } from 'react';
-import { Alert, Linking, StyleSheet, TextInput, View } from 'react-native';
+import { Linking, View } from 'react-native';
 
-import { Button, T } from '@/components/ui';
-import { Fonts } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { Input, Pill, T } from '@/components/ui';
 import { deleteApiKey, maskKey, saveApiKey, testApiKey, useApiKey } from '@/lib/api-key';
-
-function confirm(title: string, message: string, action: () => void) {
-  Alert.alert(title, message, [
-    { text: 'Annuler', style: 'cancel' },
-    { text: 'Confirmer', style: 'destructive', onPress: action },
-  ]);
-}
+import { confirm } from '@/lib/dialog';
 
 /** Paste, check, save or delete the user's own Gemini key. Used in the settings and the welcome flow. */
 export function ApiKeyForm() {
-  const t = useTheme();
   const { key, source } = useApiKey();
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,7 +20,7 @@ export function ApiKeyForm() {
     try {
       const result = await testApiKey(value);
       if (result === 'invalid') {
-        setMessage('Google refuse cette clé. Vérifiez qu’elle est copiée en entier, sans espace.');
+        setMessage('Google refuse cette clé. Vérifie qu’elle est copiée en entier, sans espace.');
         return;
       }
       await saveApiKey(value);
@@ -47,60 +38,48 @@ export function ApiKeyForm() {
     setBusy(true);
     const result = await testApiKey(key);
     setBusy(false);
-    setMessage(result === 'ok' ? 'La clé fonctionne.' : result === 'invalid' ? 'Google refuse cette clé. Remplacez-la.' : 'Pas de connexion : réessayez plus tard.');
+    setMessage(result === 'ok' ? 'La clé fonctionne.' : result === 'invalid' ? 'Google refuse cette clé. Remplace-la.' : 'Pas de connexion : réessaie plus tard.');
   }
 
   return (
-    <View style={styles.form}>
-      <T muted style={{ fontSize: 13 }}>
-        L’analyse des pièces, les conseils, le Mirror Check et le lookbook utilisent votre propre clé Gemini. Elle est chiffrée sur ce téléphone et envoyée uniquement à Google.
-      </T>
+    <View style={{ gap: 12 }}>
       {key ? (
-        <View style={[styles.keyRow, { borderColor: t.line }]}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <T weight="medium">{maskKey(key)}</T>
-            <T muted style={{ fontSize: 12 }}>
-              {source === 'device' ? 'Enregistrée sur ce téléphone' : 'Clé de développement (fichier .env)'}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <T strong>{maskKey(key)}</T>
+            <T v="small" dim>
+              {source === 'device' ? 'Enregistrée sur cet appareil' : 'Clé de développement'}
             </T>
           </View>
-          <Button ghost label="Tester" onPress={check} disabled={busy} />
+          <Pill label="Tester" onPress={check} disabled={busy} style={{ height: 44 }} />
         </View>
       ) : null}
-      <TextInput
+      <Input
         value={draft}
         onChangeText={setDraft}
-        placeholder={key ? 'Coller une nouvelle clé' : 'Coller votre clé (AIza… ou AQ.…)'}
-        placeholderTextColor={t.textSecondary}
+        placeholder={key ? 'Coller une nouvelle clé' : 'Coller ta clé'}
         secureTextEntry
         autoCapitalize="none"
         autoCorrect={false}
-        accessibilityLabel="Clé API Gemini"
-        style={[styles.input, { borderColor: t.line, color: t.text, fontFamily: Fonts.body }]}
+        accessibilityLabel="Clé Gemini"
       />
-      <Button primary label={busy ? 'Vérification…' : 'Vérifier et enregistrer'} onPress={save} disabled={busy || !draft.trim()} />
-      {message ? <T style={{ fontSize: 13 }}>{message}</T> : null}
-      <View style={styles.links}>
-        <Button ghost label="Obtenir une clé gratuite" onPress={() => Linking.openURL('https://aistudio.google.com/apikey')} />
-        {source === 'device' ? (
-          <Button
-            ghost
-            label="Supprimer la clé"
-            onPress={() =>
-              confirm('Supprimer votre clé ?', 'Les fonctions IA seront désactivées jusqu’à ce que vous en ajoutiez une.', () => {
-                deleteApiKey().then(() => setMessage('Clé supprimée.'));
-              })
-            }
-          />
-        ) : null}
-      </View>
-      <T muted style={{ fontSize: 12 }}>Les images de lookbook nécessitent la facturation activée sur Google AI Studio ; le reste fonctionne avec l’offre gratuite.</T>
+      {draft.trim() ? <Pill kind="main" label="Vérifier et enregistrer" onPress={save} busy={busy} /> : null}
+      {message ? <T v="small">{message}</T> : null}
+      <Pill label="Obtenir une clé gratuite" onPress={() => Linking.openURL('https://aistudio.google.com/apikey')} />
+      {source === 'device' ? (
+        <Pill
+          kind="plain"
+          label="Supprimer la clé"
+          onPress={() =>
+            confirm('Supprimer ta clé ?', 'Les fonctions IA seront désactivées jusqu’à ce que tu en ajoutes une.', () => {
+              deleteApiKey().then(() => setMessage('Clé supprimée.'));
+            })
+          }
+        />
+      ) : null}
+      <T v="small" dim>
+        Ta clé reste sur cet appareil et n’est envoyée qu’à Google. Les images de lookbook demandent un compte Google AI Studio avec facturation.
+      </T>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  form: { gap: 12 },
-  keyRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, paddingLeft: 14, paddingVertical: 4 },
-  input: { borderWidth: 1, borderRadius: 2, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
-  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-});
