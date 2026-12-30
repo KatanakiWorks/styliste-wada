@@ -24,7 +24,9 @@ private val STD = floatArrayOf(0.229f, 0.224f, 0.225f)
 class CutoutModule : Module() {
   private val env by lazy { OrtEnvironment.getEnvironment() }
   private val session: OrtSession by lazy {
-    env.createSession(appContext.reactContext!!.assets.open("u2netp.onnx").use { it.readBytes() })
+    // ALL_OPT switches to blocked convolutions, whose x86 code crashes on Android (onnxruntime 1.23.2)
+    val options = OrtSession.SessionOptions().apply { setOptimizationLevel(OrtSession.SessionOptions.OptLevel.EXTENDED_OPT) }
+    env.createSession(appContext.reactContext!!.assets.open("u2netp.onnx").use { it.readBytes() }, options)
   }
 
   override fun definition() = ModuleDefinition {
