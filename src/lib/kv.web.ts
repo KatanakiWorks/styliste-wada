@@ -55,3 +55,14 @@ export async function savePhoto(uri: string, _id: string): Promise<string> {
 }
 export function deletePhoto(_uri: string) {}
 export const photoBase64 = async (uri: string): Promise<string> => uri.slice(uri.indexOf(',') + 1);
+export const writePhoto = async (dataUrl: string, _id: string): Promise<string> => dataUrl;
+
+export async function saveFile(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+export const readFile = async (uri: string): Promise<string> => (await fetch(uri)).text();

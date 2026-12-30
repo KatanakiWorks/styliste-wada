@@ -79,11 +79,18 @@ class CutoutModule : Module() {
     if (solid < w * h * 0.02 || bins.isEmpty()) error("Nothing stands out")
 
     val cw = x1 - x0 + 1; val ch = y1 - y0 + 1
+    fun solidAt(x: Double, y: Double) = (px[(y0 + (y * (ch - 1)).toInt()) * w + x0 + (x * (cw - 1)).toInt()] ushr 24) > 127
+    fun spread(y: Double): Double {
+      val xs = (0..100).map { it / 100.0 }.filter { solidAt(it, y) }
+      return if (xs.isEmpty()) 0.0 else xs.last() - xs.first()
+    }
+    val gap = (0..9).sumOf { y -> (0..9).count { x -> !solidAt(0.4 + x * 0.02, 0.8 + y * 0.018) } } / 100.0
+    val taper = spread(0.85) / max(0.01, (3..9).maxOf { spread(it * 0.05) })
     val out = Bitmap.createBitmap(px, y0 * w + x0, w, cw, ch, Bitmap.Config.ARGB_8888)
     val file = File(appContext.cacheDirectory, "cutout-${UUID.randomUUID()}.png")
     file.outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
     val best = bins.values.maxBy { it[0] }
     val hex = "#%02x%02x%02x".format(best[1] / best[0], best[2] / best[0], best[3] / best[0])
-    return mapOf("uri" to Uri.fromFile(file).toString(), "width" to cw, "height" to ch, "hex" to hex)
+    return mapOf("uri" to Uri.fromFile(file).toString(), "width" to cw, "height" to ch, "hex" to hex, "gap" to gap, "taper" to taper)
   }
 }

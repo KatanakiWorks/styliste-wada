@@ -23,7 +23,7 @@ export function PieceForm({ value, onChange, measured, waiting }: { value: Piece
             <Chip key={s} label={SLOT_LABELS[s]} selected={value.slot === s} onPress={() => set({ slot: s })} />
           ))}
         </View>
-        <Input value={value.type} onChangeText={(type) => set({ type })} placeholder="Nom, par exemple chemise en lin" accessibilityLabel="Nom de la pièce" />
+        <Input value={value.type} onChangeText={(type) => set({ type })} placeholder="Nom (facultatif)" accessibilityLabel="Nom de la pièce" />
         <Input value={value.material} onChangeText={(material) => set({ material })} placeholder="Matière (facultatif)" accessibilityLabel="Matière" />
       </Group>
 

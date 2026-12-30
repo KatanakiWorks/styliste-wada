@@ -6,6 +6,7 @@ import { Tile } from '@/components/lay';
 import { Chip, Chips, Pill, Round, Screen, T } from '@/components/ui';
 import type { Slot } from '@/lib/color';
 import { useCloset } from '@/lib/store';
+import { importPhotos, restoreBackup } from '@/lib/transfer';
 
 const FILTERS: [Slot | 'all', string][] = [
   ['all', 'Tout'],
@@ -49,7 +50,9 @@ export default function ClosetScreen() {
         <View style={{ gap: 14, paddingTop: 40 }}>
           <T v="heading">Rien ici pour l’instant</T>
           <T dim>Commence par trois hauts, deux bas et une paire de chaussures : ça suffit pour recevoir de belles tenues.</T>
-          <Pill kind="main" icon="camera" label="Ajouter une pièce" onPress={() => router.navigate('/')} />
+          <Pill kind="main" icon="image" label="Choisir des photos" onPress={importPhotos} />
+          <Pill icon="camera" label="Prendre une photo" onPress={() => router.navigate('/')} />
+          <Pill label="Reprendre un placard sauvegardé" onPress={restoreBackup} />
         </View>
       )}
     </Screen>

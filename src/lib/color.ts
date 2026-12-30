@@ -19,6 +19,14 @@ export type Outfit = { combo: number; colors: string[]; pick: Partial<Record<Slo
 export const SLOTS: Slot[] = ['top', 'bottom', 'shoes', 'accessory'];
 export const SLOT_LABELS: Record<Slot, string> = { top: 'Haut', bottom: 'Bas', shoes: 'Chaussures', accessory: 'Accessoire' };
 
+/** First guess at what a garment is, from its outline alone. Corrected by Gemini when there is a key, or by hand. */
+export function guessSlot({ width, height, gap = 0, taper = 1 }: { width: number; height: number; gap?: number; taper?: number }): Slot {
+  const r = width / height;
+  if (gap > 0.45 && r < 1.2) return 'bottom'; // two legs
+  if (taper < 0.72) return 'top'; // sleeves spread above a narrower body
+  return r > 1.15 ? 'shoes' : r < 0.52 ? 'bottom' : 'top';
+}
+
 export function hexToLab(hex: string): Lab {
   const n = parseInt(hex.replace('#', ''), 16);
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {

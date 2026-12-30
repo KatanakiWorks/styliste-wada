@@ -8,19 +8,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pill, Round, T } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { notify } from '@/lib/dialog';
-import { pickPhoto, shrink } from '@/lib/pick';
+import { shrink } from '@/lib/pick';
 import { setPending } from '@/lib/store';
-
-async function importPhoto() {
-  try {
-    const pic = await pickPhoto();
-    if (!pic) return;
-    setPending(pic);
-    router.push('/add');
-  } catch (e) {
-    notify('Import impossible', e);
-  }
-}
+import { importPhotos } from '@/lib/transfer';
 
 // Camera-first home: shoot a garment, or swipe right for the closet and left for the outfits.
 export default function CameraScreen() {
@@ -54,7 +44,7 @@ export default function CameraScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       const pic = await cam.current.takePictureAsync({ quality: 0.9 });
       if (!pic?.uri) throw new Error('Aucune image reçue de la caméra.');
-      setPending(await shrink(pic.uri, pic.width, pic.height));
+      setPending(await shrink(pic.uri));
       router.push('/add');
     } catch (e) {
       notify('Photo impossible', e);
@@ -71,7 +61,7 @@ export default function CameraScreen() {
         <T dim>Pose-le à plat ou sur un cintre. L’app efface le fond et reconnaît sa couleur.</T>
         <View style={{ gap: 10, marginTop: 10 }}>
           <Pill kind="main" icon="camera" label="Autoriser la caméra" onPress={requestPermission} />
-          <Pill icon="image" label="Choisir une photo" onPress={importPhoto} />
+          <Pill icon="image" label="Choisir des photos" onPress={importPhotos} />
         </View>
       </SafeAreaView>
     );
@@ -87,7 +77,7 @@ export default function CameraScreen() {
           </T>
         </SafeAreaView>
         <View style={styles.controls}>
-          <Round icon="image" label="Choisir une photo" onPress={importPhoto} />
+          <Round icon="image" label="Choisir des photos" onPress={importPhotos} />
           <Pressable
             onPress={shoot}
             disabled={busy}

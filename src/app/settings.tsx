@@ -6,6 +6,7 @@ import { ApiKeyForm } from '@/components/api-key-form';
 import { Chip, Group, Pill, Screen, T } from '@/components/ui';
 import { confirm } from '@/lib/dialog';
 import { clearCloset, clearLooks, resetTaste, updateProfile, useCloset, useLooks, useProfile } from '@/lib/store';
+import { restoreBackup, saveBackup } from '@/lib/transfer';
 
 export default function SettingsScreen() {
   const profile = useProfile();
@@ -36,6 +37,8 @@ export default function SettingsScreen() {
 
       <Group title="Tes données">
         <T dim>Ton placard et tes looks restent sur cet appareil. Seules les photos que tu fais analyser partent chez Google.</T>
+        <Pill label="Sauvegarder mon placard" disabled={!items.length} onPress={saveBackup} />
+        <Pill label="Reprendre un placard sauvegardé" onPress={restoreBackup} />
         <Pill label="Oublier mes goûts" onPress={() => confirm('Oublier tes goûts ?', 'Les tenues ne seront plus triées selon tes choix passés.', resetTaste)} />
         <Pill label="Effacer mes looks" disabled={!looks.length} onPress={() => confirm('Effacer tous tes looks ?', 'Tes pièces restent dans le placard.', clearLooks)} />
         <Pill label="Vider le placard" disabled={!items.length} onPress={() => confirm('Vider le placard ?', 'Toutes tes pièces, leurs photos et tes looks seront supprimés définitivement.', clearCloset)} />

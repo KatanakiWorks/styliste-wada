@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
 
-import { learnTaste, type Item, type Outfit, type Slot, type Taste } from '@/lib/color';
+import { learnTaste, SLOTS, type Item, type Outfit, type Slot, type Taste } from '@/lib/color';
 import type { Cutout } from '@/lib/cutout';
-import { deletePhoto, read, savePhoto, write } from '@/lib/kv';
+import { deletePhoto, photoBase64, read, savePhoto, write, writePhoto } from '@/lib/kv';
 import type { Photo } from '@/lib/pick';
 
 // Everything stays on the device: see kv.ts (phone) and kv.web.ts (browser).
@@ -112,6 +112,58 @@ export function saveHowTo(key: string, tips: string[]) {
 export const clearLooks = () => looks.set([]);
 export function clearCloset() {
   for (const i of closet.get()) removeItem(i.id);
+}
+
+// ---- several photos to add, or pieces to clean up, for the batch screen ----
+export type Job = { uri: string } | { id: string };
+let queue: Job[] = [];
+export const setQueue = (q: Job[]) => (queue = q);
+export const getQueue = () => queue;
+
+// ---- backup: move a closet to another device, or between the web app and the APK ----
+type Backup = { app: 'styliste'; items: Item[]; looks: Look[]; taste: Taste };
+
+/** The whole closet in one text, photos included. */
+export async function exportCloset(): Promise<string> {
+  const items: Item[] = [];
+  for (const i of closet.get()) {
+    const b64 = await photoBase64(i.photo);
+    items.push({ ...i, photo: `data:image/${b64.startsWith('iVBOR') ? 'png' : 'jpeg'};base64,${b64}` });
+  }
+  return JSON.stringify({ app: 'styliste', items, looks: looks.get(), taste: taste.get() } satisfies Backup);
+}
+
+/** Adds a saved closet to this one. Pieces already here are left alone. Returns the ids of the new ones. */
+export async function importCloset(text: string): Promise<string[]> {
+  let b: Partial<Backup> = {};
+  try {
+    b = JSON.parse(text);
+  } catch {
+    // handled just below
+  }
+  if (b?.app !== 'styliste' || !Array.isArray(b.items)) throw new Error('Ce fichier n’est pas un placard Styliste.');
+  const known = new Set(closet.get().map((i) => i.id));
+  const fresh: Item[] = [];
+  for (const i of b.items) {
+    if (known.has(i?.id) || !/^[\w-]+$/.test(i?.id ?? '') || !SLOTS.includes(i.slot) || !/^data:image\/(png|jpeg);base64,/.test(i.photo ?? '')) continue;
+    fresh.push({
+      id: i.id,
+      slot: i.slot,
+      type: String(i.type ?? ''),
+      material: String(i.material ?? ''),
+      color: String(i.color ?? ''),
+      measuredHex: i.measuredHex,
+      createdAt: Number(i.createdAt) || Date.now(),
+      cut: !!i.cut,
+      photo: await writePhoto(i.photo, i.id),
+    });
+  }
+  closet.set([...closet.get(), ...fresh]);
+  const has = new Set(closet.get().map((i) => i.id));
+  const seen = new Set(looks.get().map((l) => l.at));
+  looks.set([...looks.get(), ...(b.looks ?? []).filter((l) => !seen.has(l.at) && l.ids.every((id) => has.has(id)))]);
+  taste.set({ ...b.taste, ...taste.get() });
+  return fresh.map((i) => i.id);
 }
 
 // ---- photo handed from the camera to the next screen (base64 is too big for route params) ----

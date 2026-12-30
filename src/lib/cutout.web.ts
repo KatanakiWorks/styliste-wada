@@ -107,7 +107,22 @@ export async function cutout(uri: string): Promise<Cutout | null> {
     out.getContext('2d')!.drawImage(full.c, -x0, -y0);
     const best = [...bins.values()].reduce((p, n) => (n[0] > p[0] ? n : p));
     const hex = `#${[1, 2, 3].map((c) => Math.round(best[c] / best[0]).toString(16).padStart(2, '0')).join('')}`;
-    return { uri: out.toDataURL('image/png'), width: cw, height: ch, hex };
+
+    const solidAt = (x: number, y: number) => px[((y0 + Math.floor(y * (ch - 1))) * w + x0 + Math.floor(x * (cw - 1))) * 4 + 3] > 127;
+    const spread = (y: number) => {
+      let a = 1;
+      let b = 0;
+      for (let x = 0; x <= 1; x += 0.01)
+        if (solidAt(x, y)) {
+          a = Math.min(a, x);
+          b = Math.max(b, x);
+        }
+      return Math.max(0, b - a);
+    };
+    let empty = 0;
+    for (let y = 0; y < 10; y++) for (let x = 0; x < 10; x++) if (!solidAt(0.4 + x * 0.02, 0.8 + y * 0.018)) empty++;
+    const taper = spread(0.85) / Math.max(0.01, ...[0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45].map(spread));
+    return { uri: out.toDataURL('image/png'), width: cw, height: ch, hex, gap: empty / 100, taper };
   } catch {
     session = undefined; // offline on the first try: load again next time
     return null;

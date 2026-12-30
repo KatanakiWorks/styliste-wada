@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { hexToLab, deltaE2000, nearestColors, buildCombos, outfitsFor, styleNote, basicColorName, learnTaste, rankByTaste, dayScore, outfitsOfTheDay } from '../src/lib/color.ts';
+import { hexToLab, deltaE2000, nearestColors, buildCombos, outfitsFor, styleNote, basicColorName, learnTaste, rankByTaste, dayScore, outfitsOfTheDay, guessSlot } from '../src/lib/color.ts';
 
 const COLORS = JSON.parse(readFileSync(new URL('../src/data/wada.json', import.meta.url)));
 const COMBOS = buildCombos(COLORS);
@@ -65,6 +65,13 @@ test('a grey pair of shoes completes any palette', () => {
   const items = [mk('t', 'top', cols[0]), mk('b', 'bottom', cols[1]), mk('s', 'shoes', 'Souris')];
   const res = outfitsFor(items[0], items, COMBOS, { hexOf: (n) => BY.get(n) });
   assert.ok(res.length && res.every((o) => o.pick.shoes?.id === 's'));
+});
+
+test('guessSlot reads the outline', () => {
+  assert.equal(guessSlot({ width: 790, height: 1000, gap: 0.8, taper: 1.2 }), 'bottom', 'spread jeans');
+  assert.equal(guessSlot({ width: 1800, height: 1000, gap: 0, taper: 0.35 }), 'top', 'shirt with spread sleeves');
+  assert.equal(guessSlot({ width: 1300, height: 1000, gap: 0.1, taper: 0.9 }), 'shoes');
+  assert.equal(guessSlot({ width: 750, height: 1000, gap: 0, taper: 0.95 }), 'top', 'folded t-shirt');
 });
 
 test('close shades count as palette colours, and shoes are optional', () => {

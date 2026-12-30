@@ -1,13 +1,13 @@
 import * as Haptics from 'expo-haptics';
 import { Redirect, router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { KeyNotice } from '@/components/key-notice';
 import { Tile } from '@/components/lay';
 import { PieceForm, type PieceValue } from '@/components/piece-form';
 import { Pill, Screen, T } from '@/components/ui';
-import { nearestColors } from '@/lib/color';
+import { guessSlot, nearestColors, SLOT_LABELS } from '@/lib/color';
 import { cutout, type Cutout } from '@/lib/cutout';
 import { notify } from '@/lib/dialog';
 import { analyzeGarment, NO_KEY } from '@/lib/gemini';
@@ -22,6 +22,7 @@ export default function AddScreen() {
   const [measured, setMeasured] = useState<string>();
   const [value, setValue] = useState<PieceValue>({ type: '', material: '' });
   const [saving, setSaving] = useState(false);
+  const touched = useRef(false); // the person chose the category: no guess replaces it
 
   useEffect(() => {
     if (!pending) return;
@@ -36,13 +37,14 @@ export default function AddScreen() {
       if (!live) return c;
       setCut(c);
       if (c) colour(c.hex);
+      setValue((v) => ({ ...v, slot: v.slot ?? guessSlot(c ?? pending) }));
       return c;
     });
     analyzeGarment(pending.base64)
       .then(async (a) => {
         const c = await cutting;
         if (!live) return;
-        setValue((v) => ({ ...v, slot: v.slot ?? a.slot, type: v.type || a.type, material: v.material || a.material }));
+        setValue((v) => ({ ...v, slot: touched.current ? v.slot : a.slot, type: v.type || a.type, material: v.material || a.material }));
         if (!c && a.hex) colour(a.hex);
       })
       .catch((e: Error) => {
@@ -61,7 +63,7 @@ export default function AddScreen() {
     if (!slot || !color || !pending || saving) return;
     setSaving(true);
     try {
-      await addItem({ slot, type: type.trim().toLowerCase(), material: material.trim().toLowerCase(), color, measuredHex: measured, cut: !!cut }, cut?.uri ?? pending.uri);
+      await addItem({ slot, type: (type.trim() || SLOT_LABELS[slot]).toLowerCase(), material: material.trim().toLowerCase(), color, measuredHex: measured, cut: !!cut }, cut?.uri ?? pending.uri);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setPending(null);
       router.replace('/closet');
@@ -84,8 +86,14 @@ export default function AddScreen() {
         ) : null}
       </View>
       {error ? <T dim>{error}</T> : null}
-      <PieceForm value={value} onChange={setValue} measured={measured} waiting={cut === undefined} />
-      <Pill kind="main" label="Ajouter au placard" onPress={save} busy={saving} disabled={!slot || !color || !type.trim() || cut === undefined} />
+      <PieceForm
+        value={value}
+        onChange={(v) => {
+          if (v.slot !== value.slot) touched.current = true;
+          setValue(v);
+        }}
+        measured={measured} waiting={cut === undefined} />
+      <Pill kind="main" label="Ajouter au placard" onPress={save} busy={saving} disabled={!slot || !color || cut === undefined} />
       <KeyNotice what="que l’app reconnaisse les pièces toute seule" />
     </Screen>
   );

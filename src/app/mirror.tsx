@@ -13,7 +13,7 @@ import { goBack, Group, Pill, Round, Sheet, T } from '@/components/ui';
 import { C, F } from '@/constants/theme';
 import { notify } from '@/lib/dialog';
 import { CRITERIA, mirrorCheck, NO_KEY, type MirrorReview } from '@/lib/gemini';
-import { pickPhoto, shrink, type Photo } from '@/lib/pick';
+import { pickPhotos, shrink, type Photo } from '@/lib/pick';
 import { useCloset } from '@/lib/store';
 
 export default function MirrorScreen() {
@@ -49,7 +49,7 @@ export default function MirrorScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       const shot = await cam.current.takePictureAsync({ quality: 0.9 });
       if (!shot?.uri) throw new Error('Aucune image reçue de la caméra.');
-      await judge(await shrink(shot.uri, shot.width, shot.height));
+      await judge(await shrink(shot.uri));
     } catch (e) {
       notify('Photo impossible', e);
     } finally {
@@ -58,8 +58,8 @@ export default function MirrorScreen() {
   }
   async function pick() {
     try {
-      const pic = await pickPhoto();
-      if (pic) await judge(pic);
+      const [uri] = await pickPhotos(false);
+      if (uri) await judge(await shrink(uri));
     } catch (e) {
       notify('Import impossible', e);
     }
